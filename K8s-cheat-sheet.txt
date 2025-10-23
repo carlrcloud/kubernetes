@@ -1,1 +1,249 @@
+⚙️ Professional Helm + kubectl Cheat Sheet (DevOps / EKS Edition)
 
+⸻
+
+🧭 Cluster & Context Management
+
+kubectl config get-contexts                     # List all kubeconfig contexts
+kubectl config current-context                  # Show current active context
+kubectl config use-context <context>            # Switch to another context
+kubectl cluster-info                            # Display master and DNS endpoints
+kubectl version -o yaml                         # Show client/server versions in detail
+kubectl get componentstatuses                   # Check etcd, scheduler, controller health
+kubectl get nodes -o wide                       # List nodes with OS, version, IPs
+kubectl describe node <node>                    # Detailed info: capacity, taints, allocs
+kubectl top node                                # CPU/Mem metrics (needs metrics-server)
+
+
+⸻
+
+🚀 Pods / Deployments / DaemonSets
+
+kubectl get pods -A -o wide                     # All pods with nodes + IPs
+kubectl get pods -n <ns> --sort-by=.metadata.creationTimestamp
+kubectl describe pod <pod> -n <ns>              # Deep info: volumes, env vars, events
+kubectl logs <pod> -n <ns>                      # View pod logs
+kubectl logs <pod> -c <container> -n <ns>       # Specific container logs
+kubectl logs <pod> -n <ns> --previous           # Logs from crashed container
+kubectl exec -it <pod> -n <ns> -- /bin/bash     # Shell into running container
+kubectl port-forward <pod> 8080:80 -n <ns>      # Forward local port to pod port
+kubectl cp <ns>/<pod>:/path/file /tmp/          # Copy file from pod to local
+kubectl get pods -l app=nginx -n <ns>           # Filter pods by label
+kubectl get pods --field-selector status.phase!=Running -A
+
+
+⸻
+
+🧩 Deployments / ReplicaSets / Rollouts
+
+kubectl get deploy -A
+kubectl describe deploy <deploy> -n <ns>
+kubectl rollout status deploy/<deploy> -n <ns>
+kubectl rollout history deploy/<deploy> -n <ns>
+kubectl rollout undo deploy/<deploy> -n <ns>
+kubectl scale deploy/<deploy> --replicas=3 -n <ns>
+
+
+⸻
+
+⚓️ Helm Power Operations
+
+helm repo list
+helm repo add <alias> <url>
+helm repo update
+helm search repo <chart>
+helm list -A
+helm get all <release> -n <ns> | less
+helm status <release> -n <ns>
+helm get values <release> -n <ns>
+helm history <release> -n <ns>
+helm rollback <release> <rev> -n <ns>
+helm uninstall <release> -n <ns>
+helm template <release> <chart> -f values.yaml
+helm show values <chart> > values.yaml
+helm lint <chart>
+helm diff upgrade <rel> <chart> -f values.yaml   # needs helm-diff plugin
+
+
+⸻
+
+📡 Service / Ingress / Network
+
+kubectl get svc -A -o wide
+kubectl describe svc <svc> -n <ns>
+kubectl get endpoints -A
+kubectl get ingress -A
+kubectl describe ingress <ingress> -n <ns>
+
+kubectl exec -it <pod> -n <ns> -- curl -vk http://<svc>:<port>
+kubectl exec -it <pod> -n <ns> -- nslookup <svc>.<ns>.svc.cluster.local
+kubectl get netpol -A
+kubectl describe netpol <name> -n <ns>
+
+
+⸻
+
+🔒 RBAC / IAM / Access
+
+kubectl auth can-i get pods --as <user> -n <ns>
+kubectl auth can-i '*' '*' --as <user> --all-namespaces
+kubectl get clusterrolebinding | grep <user>
+kubectl describe clusterrole <role>
+kubectl get sa -A
+kubectl describe sa <name> -n <ns>
+
+
+⸻
+
+💾 Storage / PV / PVC
+
+kubectl get pv,pvc -A
+kubectl describe pvc <pvc> -n <ns>
+kubectl get sc
+kubectl describe sc <sc>
+kubectl get pods -o custom-columns=NAME:.metadata.name,VOL:.spec.volumes[*].persistentVolumeClaim.claimName
+kubectl get pods -n kube-system | grep efs
+kubectl -n kube-system logs <efs-pod>
+kubectl -n kube-system get deploy efs-csi-controller -o yaml | grep image:
+helm get all aws-efs-csi-driver -n kube-system | grep appVersion
+
+
+⸻
+
+📊 Monitoring / Events
+
+kubectl get events -A --sort-by=.metadata.creationTimestamp
+kubectl get pods -A --field-selector=status.phase=Failed
+kubectl top pods -A
+kubectl describe pod <pod> | grep -A3 "State:"
+kubectl get lease -A
+
+
+⸻
+
+🧹 Cleanup
+
+kubectl delete pod <pod> -n <ns>
+kubectl delete all --all -n <ns>
+kubectl delete namespace <ns> --grace-period=0 --force
+kubectl delete job,cm,secret --all -n <ns>
+kubectl delete crd <name>
+
+
+⸻
+
+🔍 Query & Filtering Tricks
+
+🎯 Generic JSONPath & Custom Columns
+
+kubectl get pods -o custom-columns=NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName
+kubectl get pods -A -o custom-columns=NAMESPACE:.metadata.namespace,POD:.metadata.name,IMAGE:.spec.containers[*].image
+kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}{"\t"}{.metadata.name}{"\t"}{.status.podIP}{"\n"}{end}'
+kubectl get pods -A -o jsonpath='{range .items[*]}{.spec.containers[*].image}{"\n"}{end}' | sort | uniq
+
+🧩 Label & Annotation Queries
+
+kubectl get pods --show-labels
+kubectl get pods -l app=nginx -n <ns>
+kubectl get all -A -l environment=dev
+kubectl get pod <pod> -n <ns> -o jsonpath='{.metadata.annotations}'
+kubectl get ingress <ingress> -n <ns> -o jsonpath='{.metadata.annotations.ingress\.kubernetes\.io/rewrite-target}'
+
+🔎 Sorting & Filtering by Fields
+
+kubectl get pods -A --sort-by='.status.containerStatuses[0].restartCount'
+kubectl get pods -A --sort-by=.metadata.creationTimestamp
+kubectl get pods -A --field-selector=status.phase!=Running
+kubectl get pods -n <ns> --field-selector=status.phase=Running
+
+🧠 Relationship & Ownership
+
+kubectl get pods -A -o custom-columns=POD:.metadata.name,OWNER:.metadata.ownerReferences[0].name
+kubectl get rs -A -o custom-columns=RS:.metadata.name,DEPLOY:.metadata.ownerReferences[0].name
+kubectl get all -A --selector=app.kubernetes.io/instance=<release>
+kubectl get pod <pod> -n <ns> -o jsonpath='{.spec.serviceAccountName}'
+
+🧱 Resource Requests & Limits
+
+kubectl get pods -A -o custom-columns=NAME:.metadata.name,CPU_REQ:.spec.containers[*].resources.requests.cpu,MEM_REQ:.spec.containers[*].resources.requests.memory,CPU_LIM:.spec.containers[*].resources.limits.cpu,MEM_LIM:.spec.containers[*].resources.limits.memory
+kubectl top node
+kubectl top pod -A
+
+📦 Storage Queries
+
+kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}{"\t"}{.metadata.name}{"\t"}{range .spec.volumes[*]}{.persistentVolumeClaim.claimName}{"\n"}{end}{end}' | grep <pvc-name>
+kubectl get pvc -A -o custom-columns=NAMESPACE:.metadata.namespace,NAME:.metadata.name,SC:.spec.storageClassName,VOLUME:.spec.volumeName,STATUS:.status.phase
+
+🧰 Networking Queries
+
+kubectl get endpoints -A -o wide
+kubectl get svc -A -o custom-columns=NAMESPACE:.metadata.namespace,NAME:.metadata.name,TYPE:.spec.type,CLUSTER-IP:.spec.clusterIP,EXTERNAL-IP:.status.loadBalancer.ingress[*].ip,PORTS:.spec.ports[*].port
+kubectl get ingress -A -o custom-columns=NAMESPACE:.metadata.namespace,INGRESS:.metadata.name,HOSTS:.spec.rules[*].host,SERVICES:.spec.rules[*].http.paths[*].backend.service.name
+
+🛡️ Security / RBAC
+
+kubectl get role,clusterrole -A
+kubectl get rolebinding,clusterrolebinding -A | grep <role-name>
+kubectl describe clusterrolebinding <binding-name>
+kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}{"\t"}{.metadata.name}{"\t"}{.spec.containers[*].securityContext.privileged}{"\n"}{end}' | grep true
+
+🧾 Audit / Age / Status
+
+kubectl get all -A --sort-by=.metadata.creationTimestamp
+kubectl get pods -A --no-headers | awk '{print $1}' | sort | uniq -c | sort -nr
+kubectl get pods -A --field-selector=status.phase=Failed
+kubectl get pods -A --no-headers | awk '$5 > 5 {print $1,$2,$5}'
+
+🔬 Deep Object Inspection
+
+kubectl get deploy <name> -n <ns> -o yaml
+kubectl get deploy <name> -n <ns> -o jsonpath='{.spec}'
+kubectl get pod <pod> -n <ns> -o jsonpath='{.spec.containers[*].env[*].name}'
+kubectl get pod <pod> -n <ns> -o jsonpath='{.spec.initContainers[*].name}'
+
+🧮 Cross-Resource Queries
+
+kubectl get pods -A -o custom-columns=NAMESPACE:.metadata.namespace,POD:.metadata.name,NODE:.spec.nodeName,SERVICE:.metadata.labels.app
+kubectl get pods -A -o custom-columns=NODE:.spec.nodeName --no-headers | sort | uniq -c | sort -nr
+
+🔧 Event Filtering
+
+kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp
+kubectl get events -n <ns> --field-selector involvedObject.name=<pod>
+
+
+⸻
+
+☁️ EKS-Specific
+
+aws eks describe-cluster --name <cluster> --query "cluster.version" --output text
+aws eks list-addons --cluster-name <cluster>
+aws eks describe-addon --cluster-name <cluster> --addon-name <addon>
+aws eks list-nodegroups --cluster-name <cluster>
+aws eks describe-nodegroup --cluster-name <cluster> --nodegroup-name <ng>
+
+
+⸻
+
+🧠 Troubleshooting Patterns
+
+kubectl describe pod <pod> -n <ns> | grep -A10 "State:"
+kubectl logs <pod> -n <ns> --previous
+kubectl get events -n <ns> --sort-by=.lastTimestamp | tail -20
+kubectl describe pod <pod> -n <ns> | grep -A6 "Unschedulable"
+kubectl describe node <node> | grep Taints
+kubectl describe pod <pod> -n <ns> | grep -A6 "Failed to pull image"
+kubectl describe node <node> | egrep "Pressure|Allocatable"
+
+
+⸻
+
+🧩 Quick One-Liners
+
+kubectl get pods -A | grep CrashLoopBackOff
+kubectl get pods -A --no-headers | awk '$5 > 3 {print $1,$2,$5}'
+kubectl get ns --no-headers | wc -l
+kubectl get crd | wc -l
+
+
+⸻
